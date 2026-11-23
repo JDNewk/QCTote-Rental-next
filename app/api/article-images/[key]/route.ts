@@ -4,10 +4,10 @@ const STORE_NAME = "qc-article-images";
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ key: string }> }
+  { params }: { params: Promise<{ key: string }> },
 ) {
   const { key } = await params;
-  const store = getStore(STORE_NAME);
+  const store = getStore({ name: STORE_NAME, consistency: "strong" });
   const result = await store.getWithMetadata(key, { type: "blob" });
 
   if (!result) {
@@ -23,10 +23,7 @@ export async function GET(
   const headers = new Headers();
   headers.set("Content-Type", contentType);
   headers.set("Cache-Control", "public, max-age=31536000, immutable");
-
-  if (result.etag) {
-    headers.set("ETag", result.etag);
-  }
+  if (result.etag) headers.set("ETag", result.etag);
 
   return new Response(result.data, { headers });
 }

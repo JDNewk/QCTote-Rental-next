@@ -1,5 +1,9 @@
 import { siteUrl } from "@/config/siteMetadata";
 
+function isLocalHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
 export function normalizeArticleImageUrl(
   value: string | null | undefined,
 ): string | null {
@@ -9,6 +13,10 @@ export function normalizeArticleImageUrl(
   try {
     const parsed = new URL(trimmed, siteUrl);
     if (!parsed.pathname.startsWith("/api/article-images/")) {
+      return parsed.toString();
+    }
+
+    if (isLocalHost(parsed.hostname)) {
       return parsed.toString();
     }
 

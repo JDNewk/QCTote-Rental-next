@@ -6,17 +6,11 @@ import {
   normalizeArticleImageUrlsInHtml,
 } from "@/lib/articleImageUrls";
 
-function normalizeArticleImages<T extends { imageUrl?: string | null; contentHtml?: string | null }>(
-  article: T,
-): T {
+function normalizeArticleImages<T extends { imageUrl?: string | null; contentHtml?: string | null }>(article: T): T {
   return {
     ...article,
-    ...(Object.prototype.hasOwnProperty.call(article, "imageUrl")
-      ? { imageUrl: normalizeArticleImageUrl(article.imageUrl) }
-      : {}),
-    ...(Object.prototype.hasOwnProperty.call(article, "contentHtml")
-      ? { contentHtml: normalizeArticleImageUrlsInHtml(article.contentHtml) }
-      : {}),
+    ...(Object.prototype.hasOwnProperty.call(article, "imageUrl") ? { imageUrl: normalizeArticleImageUrl(article.imageUrl) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(article, "contentHtml") ? { contentHtml: normalizeArticleImageUrlsInHtml(article.contentHtml) } : {}),
   };
 }
 
@@ -27,16 +21,12 @@ export async function getArticleList() {
     orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
     select: { slug: true, title: true, subtitle: true, metaDescription: true, category: true, imageUrl: true, readTime: true, publishedAt: true },
   });
-
   return articles.map(normalizeArticleImages);
 }
 
 export const getArticleBySlug = cache(async (slug: string) => {
   await connection();
-  const article = await getPrisma().article.findFirst({
-    where: { slug, publishedAt: { lte: new Date() } },
-  });
-
+  const article = await getPrisma().article.findFirst({ where: { slug, publishedAt: { lte: new Date() } } });
   return article ? normalizeArticleImages(article) : null;
 });
 
@@ -45,7 +35,7 @@ export async function getSitemapArticles() {
   return getPrisma().article.findMany({
     where: { slug: { not: null }, publishedAt: { lte: new Date() } },
     orderBy: { updatedAt: "desc" },
-    select: { slug: true, updatedAt: true },
+    select: { slug: true, publishedAt: true, revisedAt: true },
   });
 }
 

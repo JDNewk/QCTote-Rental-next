@@ -33,10 +33,11 @@ model Article {
   wordCount              Int?               @map("word_count")
   tags                   Json?
   faqs                   Json?
-  jsonLdSchema           Json?               @map("json_ld_schema")
-  languageCode           String?             @map("language_code")
-  publishedAt            DateTime?           @map("published_at")
-  updatedAt              DateTime            @default(now()) @map("updated_at")
+  jsonLdSchema           Json?              @map("json_ld_schema")
+  languageCode           String?            @map("language_code")
+  publishedAt            DateTime?          @map("published_at")
+  revisedAt              DateTime?          @map("revised_at")
+  updatedAt              DateTime           @default(now()) @map("updated_at")
   facebookBlurb          String?             @map("facebook_blurb")
   facebookPostingEnabled Boolean             @default(false) @map("facebook_posting_enabled")
   facebookPostStatus     FacebookPostStatus  @default(NOT_REQUESTED) @map("facebook_post_status")

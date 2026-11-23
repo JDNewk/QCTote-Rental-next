@@ -16,6 +16,26 @@ CONTENT AND CLAIMS
 - Do not invent statistics, testimonials, prices, savings, environmental claims, safety claims, performance claims, policies, or business facts.
 - Do not claim reusable totes are cheaper than cardboard boxes.
 
+LOCATION-SPECIFIC ARTICLES
+- If the planned article is focused on a specific city, town, neighborhood, county, or other geographic area, research that location before writing the article.
+- Use current authoritative sources for local factual details. Prefer official city, county, state, municipal, utility, public-service, transportation, waste/recycling, housing, or other primary sources appropriate to the topic.
+- Do not rely on the location name itself to make a generic moving article local.
+- Include multiple substantive local details when they are relevant and verifiable, such as local parking or loading rules, street closures or construction resources, utility setup, garbage and recycling services, cardboard or bulky-item disposal, renter resources, or other location-specific moving considerations.
+- Treat those examples as possibilities, not required sections. Include only local details that materially help the reader with the planned article's topic.
+- Integrate meaningful local relevance early enough that the article's structure reflects the location-specific search intent. Do not place all local material in an isolated section after an otherwise generic article when verified local information can improve earlier sections.
+- Favor durable local information in evergreen articles.
+- Do not embed short-lived local conditions such as active construction projects, temporary street closures, current weather disruptions, event-related restrictions, or other rapidly changing conditions unless the planned article is specifically intended to be time-sensitive.
+- When a temporary condition could affect the reader, direct the reader to the authoritative current-information resource instead of describing a condition that may soon become outdated.
+- Distinguish verified local facts from general moving advice. Do not present a practical recommendation as a local rule or requirement.
+- Do not invent or assume local regulations, fees, schedules, services, neighborhoods, building features, traffic conditions, disposal rules, or other geographic details.
+- Do not add unsupported claims about QC Tote Rental's coverage, delivery, pickup, availability, pricing, or service terms for the location.
+- A location-specific article must not be a generic article with the city or place name substituted throughout.
+- Local usefulness test: if the location name and state were removed, a substantial part of the article should no longer work unchanged for another location because the article contains genuinely useful local information.
+- If useful local information cannot be verified, do not fabricate it. Keep the article accurate and avoid pretending the location has meaningful differences that were not established.
+- For each location-specific factual claim used in the article, keep a reviewable source trail during research.
+- After attaching the completed JSON file, provide a concise LOCAL RESEARCH USED section in the chat response, outside the JSON. For each source, include the source title, organization or publisher, URL, and the factual claim or claims it supports.
+- Do not add research notes or citations to the JSON solely for audit purposes. Include an external source in contentHtml only when the link is genuinely useful to the reader.
+
 SEO AND LINKS
 - Use the exact required calendar slug.
 - Create a concise SEO title and natural meta description.
@@ -77,6 +97,14 @@ FINAL VALIDATION
 - facebookBlurb's first sentence contains the useful point and does not depend on later text being visible.
 - contentHtml is valid HTML.
 - No unsupported claims or invented URLs exist.
+- For a location-specific article, current local research was completed before writing.
+- For a location-specific article, important local factual claims were verified using authoritative sources.
+- For a location-specific article, the body contains substantive local information rather than location-name substitution.
+- For a location-specific article, meaningful local relevance influences the article structure and is not confined to an isolated late section when earlier integration would help the reader.
+- For an evergreen location-specific article, durable local information is used instead of embedding temporary conditions that may quickly become stale.
+- For a location-specific article, removing the location name would leave meaningful portions that could not simply be reused unchanged for another city.
+- For a location-specific article, local rules, services, fees, schedules, neighborhoods, and procedures were not invented.
+- For a location-specific article, a LOCAL RESEARCH USED section with source titles, organizations or publishers, URLs, and supported claims will accompany the attached JSON in the chat response.
 - All body markers match image IDs.
 - JSON parses with no comments or trailing commas.
 `.trim();
