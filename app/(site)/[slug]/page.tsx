@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getCityResourceGroup } from "@/config/cityResources";
 import {
   getServiceAreaBySlug,
   serviceAreas,
@@ -17,6 +18,7 @@ export function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
+  "use cache";
   const { slug } = await params;
   const area = getServiceAreaBySlug(slug);
 
@@ -49,6 +51,8 @@ export default async function ServiceAreaCityPage({ params }: PageProps) {
     notFound();
   }
 
+  const resourceGroup = getCityResourceGroup(slug);
+
   return (
     <main className="min-h-screen bg-black text-white">
       <section className="mx-auto max-w-6xl px-6 py-16 text-center">
@@ -68,6 +72,17 @@ export default async function ServiceAreaCityPage({ params }: PageProps) {
           cardboard boxes. QC Tote Rental delivers durable, reusable 27-gallon
           moving totes to your door and picks them up when your move is complete.
         </p>
+
+        {resourceGroup ? (
+          <p className="mt-5 text-base font-semibold">
+            <a
+              href="#local-resources"
+              className="text-sky-400 underline decoration-2 underline-offset-4 transition hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+            >
+              Moving to {area.city}? Jump to local utility & moving resources ↓
+            </a>
+          </p>
+        ) : null}
 
         <div className="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
           <Link
@@ -168,6 +183,44 @@ export default async function ServiceAreaCityPage({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      {resourceGroup ? (
+        <section id="local-resources" className="scroll-mt-8 bg-zinc-900">
+          <div className="mx-auto max-w-5xl px-6 py-14">
+            <h2 className="text-3xl font-bold">{resourceGroup.heading}</h2>
+            <p className="mt-4 max-w-3xl text-lg leading-8 text-gray-300">
+              {resourceGroup.intro}
+            </p>
+
+            <div className="mt-8 grid gap-5 md:grid-cols-2">
+              {resourceGroup.resources.map((resource) => (
+                <article key={resource.url} className="rounded-xl bg-black p-6">
+                  <p className="text-sm font-bold uppercase tracking-wide text-lime-400">
+                    {resource.organization}
+                  </p>
+                  <h3 className="mt-2 text-xl font-bold">{resource.title}</h3>
+                  <p className="mt-3 leading-7 text-gray-300">
+                    {resource.description}
+                  </p>
+                  {resource.applicabilityNote ? (
+                    <p className="mt-3 text-sm leading-6 text-gray-400">
+                      {resource.applicabilityNote}
+                    </p>
+                  ) : null}
+                  <a
+                    href={resource.url}
+                    target="_blank"
+                    rel="noopener"
+                    className="mt-5 inline-block font-bold text-sky-400 underline decoration-2 underline-offset-4 transition hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    Open official resource
+                  </a>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section className="bg-lime-400 text-black">
         <div className="mx-auto max-w-5xl px-6 py-12 text-center">

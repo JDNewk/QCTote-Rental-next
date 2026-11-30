@@ -24,6 +24,7 @@ export default function Footer() {
               <Link href="/reserve" className="hover:text-lime-400 transition">Reserve Totes</Link>
               <Link href="/agreement" className="hover:text-lime-400 transition">Rental Agreement</Link>
               <Link href="/contact" className="hover:text-lime-400 transition">Contact</Link>
+              <Link href="/privacy" className="hover:text-lime-400 transition">Privacy</Link>
             </div>
           </div>
 

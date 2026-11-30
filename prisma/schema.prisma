@@ -16,7 +16,6 @@ enum FacebookPostStatus {
   REMOVED
 }
 
-// Articles received from GrandRanker via /api/articles-webhook.
 model Article {
   externalId             String             @id @map("external_id")
   title                  String?
@@ -37,6 +36,7 @@ model Article {
   languageCode           String?            @map("language_code")
   publishedAt            DateTime?          @map("published_at")
   revisedAt              DateTime?          @map("revised_at")
+  lastReviewedAt         DateTime?          @map("last_reviewed_at")
   updatedAt              DateTime           @default(now()) @map("updated_at")
   facebookBlurb          String?             @map("facebook_blurb")
   facebookPostingEnabled Boolean             @default(false) @map("facebook_posting_enabled")
@@ -50,6 +50,7 @@ model Article {
 
   @@index([publishedAt])
   @@index([facebookPostStatus, publishedAt])
+  @@index([lastReviewedAt])
   @@map("articles")
 }
 
@@ -62,4 +63,29 @@ model PreparedArticlePackage {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("prepared_article_packages")
+}
+
+model OpportunityBrief {
+  id         String    @id @default(cuid())
+  planSlug   String    @unique @map("plan_slug")
+  title      String
+  briefJson  Json      @map("brief_json")
+  status     String    @default("LOADED")
+  approvedAt DateTime? @map("approved_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@map("opportunity_briefs")
+}
+
+model SearchEvidenceSnapshot {
+  id           String   @id @default(cuid())
+  planSlug     String   @map("plan_slug")
+  title        String
+  snapshotJson Json     @map("snapshot_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([planSlug, createdAt])
+  @@map("search_evidence_snapshots")
 }

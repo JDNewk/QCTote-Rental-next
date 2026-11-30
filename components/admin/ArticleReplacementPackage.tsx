@@ -150,6 +150,44 @@ export default function ArticleReplacementPackage({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState("");
+  const replacementEndpoint = `/api/admin/article-replacements/${encodeURIComponent(article.slug)}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadStoredReplacement() {
+      try {
+        const response = await fetch(replacementEndpoint, { cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Stored replacement package could not be loaded.");
+        if (!result.articlePackage || cancelled) return;
+        const stored = validateReplacementPackage(result.articlePackage, article.slug);
+        const auditResponse = await fetch("/api/admin/article-replacements/audit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ contentHtml: stored.contentHtml }),
+        });
+        const auditResult = await auditResponse.json().catch(() => ({}));
+        if (!auditResponse.ok) {
+          throw new Error(auditResult.error || "Saved replacement links could not be audited.");
+        }
+        if (cancelled) return;
+        setPkg(stored);
+        setAudit(Array.isArray(auditResult.linkAudit) ? auditResult.linkAudit : []);
+        setLinksValid(auditResult.linksValid === true);
+        setMessage(
+          auditResult.linksValid
+            ? "Saved replacement package loaded. Review images before applying."
+            : "The saved replacement package has blocked internal links.",
+        );
+      } catch (error) {
+        if (!cancelled) {
+          setMessage(error instanceof Error ? error.message : "Stored replacement package could not be loaded.");
+        }
+      }
+    }
+    void loadStoredReplacement();
+    return () => { cancelled = true; };
+  }, [article.slug, replacementEndpoint]);
 
   async function copyRequest() {
     try {
@@ -177,13 +215,24 @@ export default function ArticleReplacementPackage({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Link audit failed.");
-      setAudit(Array.isArray(result.linkAudit) ? result.linkAudit : []);
-      setLinksValid(result.linksValid === true);
-      setMessage(
-        result.linksValid
-          ? "Replacement package loaded. Review images before applying."
-          : "Replacement package has blocked internal links.",
-      );
+      const nextAudit = Array.isArray(result.linkAudit) ? result.linkAudit : [];
+      const nextLinksValid = result.linksValid === true;
+      setAudit(nextAudit);
+      setLinksValid(nextLinksValid);
+      if (!nextLinksValid) {
+        setMessage("Replacement package has blocked internal links.");
+        return;
+      }
+      const saveResponse = await fetch(replacementEndpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ articlePackage: parsed }),
+      });
+      const saveResult = await saveResponse.json().catch(() => ({}));
+      if (!saveResponse.ok) {
+        throw new Error(saveResult.error || "Replacement package could not be saved.");
+      }
+      setMessage("Replacement package saved. This article is now Package Ready.");
     } catch (error) {
       setPkg(null);
       setAudit([]);

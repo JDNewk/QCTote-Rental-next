@@ -28,14 +28,23 @@ export async function PUT(
       },
     });
     if (!existingArticle) {
-      return NextResponse.json({ error: "The article was not found." }, { status: 404 });
+      return NextResponse.json(
+        { error: "The article was not found." },
+        { status: 404 },
+      );
     }
 
     const fields = validateArticleInput(await request.json());
     const now = new Date();
+
     const wasPublic =
-      existingArticle.publishedAt !== null && existingArticle.publishedAt <= now;
-    const willBePublic = fields.publishedAt !== null && fields.publishedAt <= now;
+      existingArticle.publishedAt !== null &&
+      existingArticle.publishedAt <= now;
+
+    const willBePublic =
+      fields.publishedAt !== null &&
+      fields.publishedAt <= now;
+
     const shouldResetFacebookPostMetadata =
       fields.facebookPostStatus === FacebookPostStatus.PENDING &&
       existingArticle.facebookPostStatus !== FacebookPostStatus.POSTED;
@@ -92,7 +101,9 @@ export async function PUT(
     });
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "The article could not be updated.";
+      error instanceof Error
+        ? error.message
+        : "The article could not be updated.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

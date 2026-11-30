@@ -98,6 +98,36 @@ export const serviceAreas: ServiceArea[] = [
     nearbyText:
       "We serve Geneseo and surrounding communities within the QC Tote Rental service area.",
   },
+  {
+    slug: "moving-tote-rental-coal-valley-il",
+    city: "Coal Valley",
+    state: "IL",
+    stateName: "Illinois",
+    localIntro:
+      "Coal Valley customers can use reusable moving totes for local household moves, apartment moves, downsizing, and renovation projects while keeping packing organized in consistent containers.",
+    nearbyText:
+      "We serve Coal Valley and surrounding communities within the QC Tote Rental service area.",
+  },
+  {
+    slug: "moving-tote-rental-colona-il",
+    city: "Colona",
+    state: "IL",
+    stateName: "Illinois",
+    localIntro:
+      "Colona customers can use reusable moving totes for household moves, downsizing, and renovation projects without assembling and breaking down cardboard boxes.",
+    nearbyText:
+      "We serve Colona and surrounding communities within the QC Tote Rental service area.",
+  },
+  {
+    slug: "moving-tote-rental-port-byron-il",
+    city: "Port Byron",
+    state: "IL",
+    stateName: "Illinois",
+    localIntro:
+      "Port Byron customers can pack local moves and household projects with reusable moving totes delivered ready to use and collected after the rental period.",
+    nearbyText:
+      "We serve Port Byron and surrounding communities within the QC Tote Rental service area.",
+  },
 ];
 
 export function getServiceAreaBySlug(slug: string) {
