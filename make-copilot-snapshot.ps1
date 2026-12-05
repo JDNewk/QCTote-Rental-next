@@ -22,6 +22,7 @@ $ExcludedDirectories = @(
 
 $ExcludedFileNames = @(
     "QCToteRental_CODE_SNAPSHOT.md",
+    "package-lock.json",
     "build-error.txt"
 )
 
@@ -141,8 +142,8 @@ if (-not (Test-Path -LiteralPath $SnapshotOutputDirectory -PathType Container)) 
 }
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-# Remove stale part files from earlier snapshot runs so only the current set remains.
-Get-ChildItem -Path $ProjectRoot -File -Filter "$PartFilePrefix*.md" -ErrorAction SilentlyContinue |
+# Remove stale part files from the snapshot output directory so only the current set remains.
+Get-ChildItem -Path $SnapshotOutputDirectory -File -Filter "$PartFilePrefix*.md" -ErrorAction SilentlyContinue |
     Remove-Item -Force
 
 $Parts = New-Object System.Collections.ArrayList
