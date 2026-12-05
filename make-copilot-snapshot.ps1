@@ -4,7 +4,10 @@
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = (Get-Location).Path.TrimEnd('\', '/')
-$OutputFile = Join-Path $ProjectRoot "QCToteRental_CODE_SNAPSHOT.md"
+$SnapshotOutputDirectory = "C:\Users\jodyn\OneDrive\QCToteRental\workflow\QC_Tote_Rental_Project_Core"
+$OutputFile = Join-Path $SnapshotOutputDirectory "QCToteRental_CODE_SNAPSHOT.md"
+$PartFilePrefix = "QCToteRental_CODE_SNAPSHOT_PART_"
+$TargetPartSizeBytes = 1MB
 
 $ExcludedDirectories = @(
     "node_modules",
@@ -61,12 +64,66 @@ function Test-IsSensitiveFile {
     return $false
 }
 
+function Test-IsGeneratedSnapshotFile {
+    param([System.IO.FileInfo]$File)
+
+    if ($File.Name -eq "QCToteRental_CODE_SNAPSHOT.md") { return $true }
+    if ($File.Name -like "$PartFilePrefix*.md") { return $true }
+
+    return $false
+}
+
+function Get-CodeFenceLanguage {
+    param([string]$Extension)
+
+    switch ($Extension.ToLowerInvariant().TrimStart('.')) {
+        "ts" { return "typescript" }
+        "tsx" { return "tsx" }
+        "js" { return "javascript" }
+        "jsx" { return "jsx" }
+        "mjs" { return "javascript" }
+        "cjs" { return "javascript" }
+        "json" { return "json" }
+        "css" { return "css" }
+        "scss" { return "scss" }
+        "md" { return "markdown" }
+        "prisma" { return "prisma" }
+        "sql" { return "sql" }
+        "yml" { return "yaml" }
+        "yaml" { return "yaml" }
+        "toml" { return "toml" }
+        "ps1" { return "powershell" }
+        default { return "text" }
+    }
+}
+
+function New-SnapshotFileSection {
+    param($Entry)
+
+    $language = Get-CodeFenceLanguage -Extension $Entry.File.Extension
+    $content = [System.IO.File]::ReadAllText($Entry.File.FullName)
+    $sectionBuilder = New-Object System.Text.StringBuilder
+
+    [void]$sectionBuilder.AppendLine("## $($Entry.RelativePath)")
+    [void]$sectionBuilder.AppendLine()
+    [void]$sectionBuilder.AppendLine("~~~$language")
+    [void]$sectionBuilder.Append($content)
+    if (-not $content.EndsWith("`n")) {
+        [void]$sectionBuilder.AppendLine()
+    }
+    [void]$sectionBuilder.AppendLine("~~~")
+    [void]$sectionBuilder.AppendLine()
+
+    return $sectionBuilder.ToString()
+}
+
 $Files = @(
     Get-ChildItem -Path $ProjectRoot -Recurse -File -Force | ForEach-Object {
         $relativePath = Get-RelativeProjectPath -FullName $_.FullName
 
         if (Test-IsExcludedPath -RelativePath $relativePath) { return }
         if ($ExcludedFileNames -contains $_.Name) { return }
+        if (Test-IsGeneratedSnapshotFile -File $_) { return }
         if (Test-IsSensitiveFile -File $_) { return }
         if ($AllowedExtensions -notcontains $_.Extension.ToLowerInvariant()) { return }
 
@@ -77,69 +134,158 @@ $Files = @(
     } | Sort-Object RelativePath
 )
 
-$Builder = New-Object System.Text.StringBuilder
-[void]$Builder.AppendLine("# QC Tote Rental Code Snapshot")
-[void]$Builder.AppendLine()
-[void]$Builder.AppendLine("Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')")
-[void]$Builder.AppendLine()
-[void]$Builder.AppendLine("> Security note: environment files, common secret files, dependencies, build output, Git data, and generated Prisma client files are excluded. Review this snapshot before sharing.")
-[void]$Builder.AppendLine()
-[void]$Builder.AppendLine("## File Index")
-[void]$Builder.AppendLine()
+$GeneratedAt = Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'
 
-foreach ($entry in $Files) {
-    [void]$Builder.AppendLine("- $($entry.RelativePath)")
+if (-not (Test-Path -LiteralPath $SnapshotOutputDirectory -PathType Container)) {
+    New-Item -ItemType Directory -Path $SnapshotOutputDirectory -Force | Out-Null
 }
-
-[void]$Builder.AppendLine()
-[void]$Builder.AppendLine("---")
-[void]$Builder.AppendLine()
-
-foreach ($entry in $Files) {
-    $extension = $entry.File.Extension.ToLowerInvariant().TrimStart('.')
-    $language = switch ($extension) {
-        "ts" { "typescript" }
-        "tsx" { "tsx" }
-        "js" { "javascript" }
-        "jsx" { "jsx" }
-        "mjs" { "javascript" }
-        "cjs" { "javascript" }
-        "json" { "json" }
-        "css" { "css" }
-        "scss" { "scss" }
-        "md" { "markdown" }
-        "prisma" { "prisma" }
-        "sql" { "sql" }
-        "yml" { "yaml" }
-        "yaml" { "yaml" }
-        "toml" { "toml" }
-        "ps1" { "powershell" }
-        default { "text" }
-    }
-
-    $content = [System.IO.File]::ReadAllText($entry.File.FullName)
-
-    [void]$Builder.AppendLine("## $($entry.RelativePath)")
-    [void]$Builder.AppendLine()
-    [void]$Builder.AppendLine("~~~$language")
-    [void]$Builder.Append($content)
-    if (-not $content.EndsWith("`n")) {
-        [void]$Builder.AppendLine()
-    }
-    [void]$Builder.AppendLine("~~~")
-    [void]$Builder.AppendLine()
-}
-
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText($OutputFile, $Builder.ToString(), $Utf8NoBom)
+
+# Remove stale part files from earlier snapshot runs so only the current set remains.
+Get-ChildItem -Path $ProjectRoot -File -Filter "$PartFilePrefix*.md" -ErrorAction SilentlyContinue |
+    Remove-Item -Force
+
+$Parts = New-Object System.Collections.ArrayList
+$CurrentEntries = New-Object System.Collections.ArrayList
+$CurrentSections = New-Object System.Collections.ArrayList
+$CurrentSizeBytes = 0
+
+foreach ($entry in $Files) {
+    $section = New-SnapshotFileSection -Entry $entry
+    $sectionSizeBytes = $Utf8NoBom.GetByteCount($section)
+
+    if ($CurrentEntries.Count -gt 0 -and ($CurrentSizeBytes + $sectionSizeBytes) -gt $TargetPartSizeBytes) {
+        [void]$Parts.Add([PSCustomObject]@{
+            Entries = @($CurrentEntries)
+            Sections = @($CurrentSections)
+            ContentSizeBytes = $CurrentSizeBytes
+        })
+
+        $CurrentEntries = New-Object System.Collections.ArrayList
+        $CurrentSections = New-Object System.Collections.ArrayList
+        $CurrentSizeBytes = 0
+    }
+
+    [void]$CurrentEntries.Add($entry)
+    [void]$CurrentSections.Add($section)
+    $CurrentSizeBytes += $sectionSizeBytes
+}
+
+if ($CurrentEntries.Count -gt 0) {
+    [void]$Parts.Add([PSCustomObject]@{
+        Entries = @($CurrentEntries)
+        Sections = @($CurrentSections)
+        ContentSizeBytes = $CurrentSizeBytes
+    })
+}
+
+$PartMetadata = New-Object System.Collections.ArrayList
+
+for ($partIndex = 0; $partIndex -lt $Parts.Count; $partIndex++) {
+    $partNumber = $partIndex + 1
+    $partNumberText = $partNumber.ToString("000")
+    $partFileName = "$PartFilePrefix$partNumberText.md"
+    $partPath = Join-Path $SnapshotOutputDirectory $partFileName
+    $part = $Parts[$partIndex]
+
+    $partBuilder = New-Object System.Text.StringBuilder
+    [void]$partBuilder.AppendLine("# QC Tote Rental Code Snapshot - Part $partNumber of $($Parts.Count)")
+    [void]$partBuilder.AppendLine()
+    [void]$partBuilder.AppendLine("Generated: $GeneratedAt")
+    [void]$partBuilder.AppendLine()
+    [void]$partBuilder.AppendLine("Snapshot index: QCToteRental_CODE_SNAPSHOT.md")
+    [void]$partBuilder.AppendLine()
+    [void]$partBuilder.AppendLine("> Security note: environment files, common secret files, dependencies, build output, Git data, and generated Prisma client files are excluded. Review this snapshot before sharing.")
+    [void]$partBuilder.AppendLine()
+    [void]$partBuilder.AppendLine("## Files in this part")
+    [void]$partBuilder.AppendLine()
+
+    foreach ($entry in $part.Entries) {
+        [void]$partBuilder.AppendLine("- $($entry.RelativePath)")
+    }
+
+    [void]$partBuilder.AppendLine()
+    [void]$partBuilder.AppendLine("---")
+    [void]$partBuilder.AppendLine()
+
+    foreach ($section in $part.Sections) {
+        [void]$partBuilder.Append($section)
+    }
+
+    [System.IO.File]::WriteAllText($partPath, $partBuilder.ToString(), $Utf8NoBom)
+    $partInfo = Get-Item $partPath
+
+    [void]$PartMetadata.Add([PSCustomObject]@{
+        Number = $partNumber
+        FileName = $partFileName
+        FileCount = $part.Entries.Count
+        FirstFile = $part.Entries[0].RelativePath
+        LastFile = $part.Entries[$part.Entries.Count - 1].RelativePath
+        SizeBytes = $partInfo.Length
+    })
+}
+
+$IndexBuilder = New-Object System.Text.StringBuilder
+[void]$IndexBuilder.AppendLine("# QC Tote Rental Code Snapshot Index")
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("Generated: $GeneratedAt")
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("This is the authoritative index for the current generated code snapshot. Exact implementation content is stored in the snapshot part files listed below. All part files with this same generated timestamp belong to this snapshot set.")
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("> Security note: environment files, common secret files, dependencies, build output, Git data, and generated Prisma client files are excluded. Review every snapshot file before sharing.")
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("## Snapshot Summary")
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("- Files included: $($Files.Count)")
+[void]$IndexBuilder.AppendLine("- Snapshot parts: $($PartMetadata.Count)")
+[void]$IndexBuilder.AppendLine("- Target maximum content per part: $([Math]::Round($TargetPartSizeBytes / 1MB, 2)) MB")
+[void]$IndexBuilder.AppendLine("- Split rule: source files remain intact; parts are split only at file boundaries")
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("## Snapshot Parts")
+[void]$IndexBuilder.AppendLine()
+
+foreach ($part in $PartMetadata) {
+    $sizeMb = [Math]::Round($part.SizeBytes / 1MB, 2)
+    $firstFile = $part.FirstFile
+    $lastFile = $part.LastFile
+    [void]$IndexBuilder.AppendLine(("- {0} - {1} files, {2} MB, from {3} through {4}" -f $part.FileName, $part.FileCount, $sizeMb, $firstFile, $lastFile))
+}
+
+[void]$IndexBuilder.AppendLine()
+[void]$IndexBuilder.AppendLine("## Complete File Index")
+[void]$IndexBuilder.AppendLine()
+
+$partLookup = @{}
+foreach ($part in $PartMetadata) {
+    $partObject = $Parts[$part.Number - 1]
+    foreach ($entry in $partObject.Entries) {
+        $partLookup[$entry.RelativePath] = $part.FileName
+    }
+}
+
+foreach ($entry in $Files) {
+    [void]$IndexBuilder.AppendLine("- $($entry.RelativePath) - $($partLookup[$entry.RelativePath])")
+}
+
+[System.IO.File]::WriteAllText($OutputFile, $IndexBuilder.ToString(), $Utf8NoBom)
 
 $OutputInfo = Get-Item $OutputFile
-$SizeMb = [Math]::Round($OutputInfo.Length / 1MB, 2)
+$IndexSizeMb = [Math]::Round($OutputInfo.Length / 1MB, 2)
+$TotalPartBytes = ($PartMetadata | Measure-Object -Property SizeBytes -Sum).Sum
+$TotalPartSizeMb = [Math]::Round($TotalPartBytes / 1MB, 2)
 
 Write-Host ""
 Write-Host "Snapshot created successfully." -ForegroundColor Green
 Write-Host "Files included: $($Files.Count)"
-Write-Host "Output: $OutputFile"
-Write-Host "Size: $SizeMb MB"
+Write-Host "Snapshot parts: $($PartMetadata.Count)"
+Write-Host "Index: $OutputFile"
+Write-Host "Index size: $IndexSizeMb MB"
+Write-Host "Combined part size: $TotalPartSizeMb MB"
 Write-Host ""
-Write-Host "Before sharing, review the snapshot for passwords, secrets, API keys, tokens, private keys, and database URLs." -ForegroundColor Yellow
+Write-Host "Generated part files:"
+foreach ($part in $PartMetadata) {
+    $sizeMb = [Math]::Round($part.SizeBytes / 1MB, 2)
+    Write-Host "  $($part.FileName) - $($part.FileCount) files - $sizeMb MB"
+}
+Write-Host ""
+Write-Host "Before sharing, review the index and every part for passwords, secrets, API keys, tokens, private keys, and database URLs." -ForegroundColor Yellow
