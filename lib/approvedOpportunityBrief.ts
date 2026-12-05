@@ -28,9 +28,7 @@ export async function getApprovedOpportunityBriefView(
       contentGaps: stored.brief.contentGaps,
       importantSubIntents: stored.brief.importantSubIntents,
       serviceMismatchCautions: stored.brief.serviceMismatchCautions,
-      approvedExternalUrls: stored.brief.approvedExternalResources.map(
-        (resource) => resource.url,
-      ),
+      approvedExternalUrls: [],
     };
   }
 

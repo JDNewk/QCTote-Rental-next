@@ -52,6 +52,13 @@ ${evidence}
 
 Use the saved snapshot to correct or strengthen the Search Console evidence in the revised brief. Preserve its metrics, property, tested phrases, and date range exactly. A zero-row result is valid observed evidence and must not be replaced by invented support. Do not treat Search Analytics snapshots as complete exports.
 
+EXTERNAL-RESOURCE REVISION RULES
+- Research may discover new organizations and exact URLs; it is not restricted to previously proposed or approved sources.
+- Every proposedExternalResources entry must identify the organization, URL-matching domain, exact absolute URL, resource name, purpose, applicability/cautions, verified date, verificationStatus "verified", and verification notes confirming that the exact destination reached the intended current content.
+- Organization reputation alone is not URL verification. Do not preserve or propose a dead, inaccessible, unrelated, or mismatched URL as verified.
+- Proposed resources are not approved by the researcher. Human source and resource decisions occur later in Admin.
+- Zero proposed resources is valid.
+
 REQUIRED EVIDENCE MODEL
 - Distinguish exact-URL evidence from topic/query Search Console evidence.
 - Use null, not zero, for exact-URL metrics that were not measured.
@@ -64,7 +71,7 @@ REQUIRED EVIDENCE MODEL
 - Do not invent metrics, sources, URLs, claims, business facts, Search Console rows, or Google Trends findings.
 
 DELIVERABLE
-Create and attach a replacement downloadable JSON file named ${input.item.slug}-opportunity-brief.json. The replacement remains unapproved until loaded and reviewed again in Admin.
+Create and attach a replacement downloadable JSON file named ${input.item.slug}-opportunity-brief.json. The replacement and its proposed resources remain unapproved until loaded and reviewed again in Admin.
 
-Return valid Opportunity Brief JSON version 1 using the same structure required by the original research request. Preserve the exact slug: ${input.item.slug}.`;
+Return valid Opportunity Brief JSON version 1 using the same structure required by the original research request, including proposedExternalResources rather than approvedExternalResources. Preserve the exact slug: ${input.item.slug}.`;
 }

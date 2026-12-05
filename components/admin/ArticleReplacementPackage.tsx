@@ -8,7 +8,6 @@ import {
   type ArticlePackage,
 } from "@/lib/articlePackageContract";
 import {
-  buildArticleReplacementRequest,
   validateReplacementPackage,
   type PublishedArticleForReplacement,
   type ReplacementArticleSnapshot,
@@ -138,7 +137,7 @@ function SelectedImagePreview({ file, alt }: { file: File; alt: string }) {
 
 export default function ArticleReplacementPackage({
   article,
-  publishedArticles,
+  publishedArticles: _publishedArticles,
   onApply,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -151,6 +150,7 @@ export default function ArticleReplacementPackage({
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState("");
   const replacementEndpoint = `/api/admin/article-replacements/${encodeURIComponent(article.slug)}`;
+  const replacementRequestEndpoint = `${replacementEndpoint}/request`;
 
   useEffect(() => {
     let cancelled = false;
@@ -191,12 +191,22 @@ export default function ArticleReplacementPackage({
 
   async function copyRequest() {
     try {
-      await copyText(buildArticleReplacementRequest({ article, publishedArticles }));
+      setMessage("Preparing replacement package request...");
+      const response = await fetch(replacementRequestEndpoint, { cache: "no-store" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result?.request !== "string" || !result.request.trim()) {
+        throw new Error(result?.error || "Replacement package request could not be generated.");
+      }
+      await copyText(result.request);
       setCopied("request");
       setMessage("Replacement package request copied.");
       window.setTimeout(() => setCopied(""), 1800);
-    } catch {
-      setMessage("Could not copy the replacement request.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not copy the replacement request.",
+      );
     }
   }
 

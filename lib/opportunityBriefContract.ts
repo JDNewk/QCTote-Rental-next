@@ -11,15 +11,26 @@ export const OPPORTUNITY_BRIEF_ACTIONS = [
   "No article recommended",
 ] as const;
 
-export type OpportunityBriefRecommendedAction = (typeof OPPORTUNITY_BRIEF_ACTIONS)[number];
+export type OpportunityBriefRecommendedAction =
+  (typeof OPPORTUNITY_BRIEF_ACTIONS)[number];
 
-export type OpportunityBriefExternalResource = {
+export type OpportunityBriefProposedExternalResource = {
+  organization: string;
+  domain: string;
+  resource: string;
+  url: string;
+  purpose: string;
+  applicabilityCautions: string;
+  verifiedDate: string;
+  verificationStatus: "verified";
+  verificationNotes: string;
+};
+
+export type OpportunityBriefApprovedExternalResource = {
   organization: string;
   resource: string;
   url: string;
   purpose: string;
-  verifiedDate: string;
-  status: "approved";
 };
 
 type ExactUrlEvidence = {
@@ -67,7 +78,7 @@ export type OpportunityBrief = {
   importantSubIntents: string[];
   serviceMismatchCautions: string[];
   internalLinkOpportunities: string[];
-  approvedExternalResources: OpportunityBriefExternalResource[];
+  proposedExternalResources: OpportunityBriefProposedExternalResource[];
   measurementPlan: string[];
   generationGuardrails: string[];
 };
@@ -90,8 +101,8 @@ function optionalString(value: unknown) {
 }
 
 function nullableString(value: unknown) {
-  const v = optionalString(value);
-  return v || null;
+  const valueString = optionalString(value);
+  return valueString || null;
 }
 
 function finiteNumberOrNull(value: unknown, label: string) {
@@ -106,33 +117,21 @@ function toReadableString(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value.trim();
   const record = obj(value);
   if (!record) return null;
-
   if (typeof record.url === "string" && record.url.trim()) {
     const use = optionalString(record.use);
     return use ? `${record.url.trim()} - ${use}` : record.url.trim();
   }
-
   const preferred = [
-    "observation",
-    "finding",
-    "text",
-    "description",
-    "note",
-    "label",
-    "value",
-    "opportunity",
-    "caution",
+    "observation", "finding", "text", "description", "note", "label",
+    "value", "opportunity", "caution",
   ];
   for (const key of preferred) {
     const candidate = record[key];
-    if (typeof candidate === "string" && candidate.trim()) {
-      return candidate.trim();
-    }
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
   }
-
   const parts = Object.entries(record)
-    .filter(([, v]) => typeof v === "string" && v.trim())
-    .map(([k, v]) => `${k}: ${(v as string).trim()}`);
+    .filter(([, item]) => typeof item === "string" && item.trim())
+    .map(([key, item]) => `${key}: ${(item as string).trim()}`);
   return parts.length ? parts.join(" | ") : null;
 }
 
@@ -190,10 +189,7 @@ function normalizeLandscape(record: Record<string, unknown>): string[] {
   if (canonical !== undefined && canonical !== null) {
     return stringList(canonical, "Search landscape");
   }
-
-  const current = obj(
-    pick(record, "currentSearchLandscape", "current_search_landscape"),
-  );
+  const current = obj(pick(record, "currentSearchLandscape", "current_search_landscape"));
   if (current) {
     const observations = stringList(
       pick(current, "observations", "findings") ?? [],
@@ -207,8 +203,54 @@ function normalizeLandscape(record: Record<string, unknown>): string[] {
     if (interpretation) result.push(interpretation);
     return result;
   }
-
   throw new Error("Search landscape must be an array.");
+}
+
+function parseVerifiedResource(value: unknown, index: number) {
+  const resource = obj(value);
+  if (!resource) throw new Error(`External resource ${index + 1} is invalid.`);
+  const label = `External resource ${index + 1}`;
+  const url = requiredString(resource.url, `${label} URL`);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`${label} URL must be a valid absolute URL.`);
+  }
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error(`${label} URL must use http or https.`);
+  }
+  const verificationStatus = optionalString(
+    pick(resource, "verificationStatus", "verification_status"),
+  ).toLowerCase();
+  if (verificationStatus !== "verified") {
+    throw new Error(`${label} must confirm the exact URL with verificationStatus "verified".`);
+  }
+  const suppliedDomain = optionalString(resource.domain).toLowerCase();
+  const domain = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  if (suppliedDomain && suppliedDomain.replace(/^www\./, "") !== domain) {
+    throw new Error(`${label} domain must match the exact URL hostname.`);
+  }
+  return {
+    organization: requiredString(resource.organization, `${label} organization`),
+    domain,
+    resource: requiredString(resource.resource, `${label} resource`),
+    url,
+    purpose: requiredString(resource.purpose, `${label} purpose`),
+    applicabilityCautions: requiredString(
+      pick(resource, "applicabilityCautions", "applicability_cautions"),
+      `${label} applicability cautions`,
+    ),
+    verifiedDate: requiredString(
+      pick(resource, "verifiedDate", "verified_date"),
+      `${label} verified date`,
+    ),
+    verificationStatus: "verified" as const,
+    verificationNotes: requiredString(
+      pick(resource, "verificationNotes", "verification_notes"),
+      `${label} verification notes`,
+    ),
+  };
 }
 
 export function validateOpportunityBrief(
@@ -216,14 +258,11 @@ export function validateOpportunityBrief(
   expectedSlug?: string,
 ): OpportunityBrief {
   const record = obj(value);
-  if (!record) {
-    throw new Error("The selected file is not a valid Opportunity Brief.");
-  }
+  if (!record) throw new Error("The selected file is not a valid Opportunity Brief.");
   if (Number(record.version) !== 1) {
     throw new Error("Opportunity Brief version must be exactly 1.");
   }
-
-  const slug = requiredString(pick(record, "slug"), "Slug");
+  const slug = requiredString(record.slug, "Slug");
   if (expectedSlug && slug !== expectedSlug) {
     throw new Error(`Opportunity Brief slug must match "${expectedSlug}".`);
   }
@@ -232,15 +271,10 @@ export function validateOpportunityBrief(
   const exactRaw = obj(pick(record, "exactUrlEvidence", "exact_url_evidence"));
   const exactStatusRaw = optionalString(exactRaw?.status).toLowerCase();
   const exactStatus: ExactUrlEvidence["status"] = [
-    "available",
-    "not-applicable",
-    "unavailable",
+    "available", "not-applicable", "unavailable",
   ].includes(exactStatusRaw)
     ? (exactStatusRaw as ExactUrlEvidence["status"])
-    : legacyEvidence?.existingUrl
-      ? "available"
-      : "not-applicable";
-
+    : legacyEvidence?.existingUrl ? "available" : "not-applicable";
   const exactUrlEvidence: ExactUrlEvidence = {
     status: exactStatus,
     url: nullableString(pick(exactRaw ?? {}, "url") ?? legacyEvidence?.existingUrl),
@@ -261,72 +295,47 @@ export function validateOpportunityBrief(
         legacyEvidence?.averagePosition,
       "Average position",
     ),
-    notes:
-      optionalString(pick(exactRaw ?? {}, "notes")) ||
+    notes: optionalString(pick(exactRaw ?? {}, "notes")) ||
       (exactStatus === "not-applicable"
         ? "No exact URL exists for this planned opportunity."
         : ""),
   };
 
-  const searchRaw = obj(
-    pick(
-      record,
-      "searchConsoleEvidence",
-      "search_console_evidence",
-      "searchConsoleTopicEvidence",
-      "search_console_topic_evidence",
-    ),
-  );
+  const searchRaw = obj(pick(
+    record,
+    "searchConsoleEvidence", "search_console_evidence",
+    "searchConsoleTopicEvidence", "search_console_topic_evidence",
+  ));
   const searchStatusValue = optionalString(searchRaw?.status).toLowerCase();
-  const searchAvailableStatuses = [
-    "available",
-    "used",
-    "measured",
-    "observed-zero-rows",
-    "observed_zero_rows",
-  ];
-  const searchStatus: SearchConsoleEvidence["status"] =
-    searchAvailableStatuses.includes(searchStatusValue)
-      ? "available"
-      : "not-available";
-
+  const searchStatus: SearchConsoleEvidence["status"] = [
+    "available", "used", "measured", "observed-zero-rows", "observed_zero_rows",
+  ].includes(searchStatusValue) ? "available" : "not-available";
   const topicPhrases = stringList(
     pick(searchRaw ?? {}, "topicPhrases", "topic_phrases") ?? [],
     "Search Console topic phrases",
   );
-  const returnedRows = pick(
-    searchRaw ?? {},
-    "returnedQueryPageRows",
-    "returned_query_page_rows",
-  );
+  const returnedRows = pick(searchRaw ?? {}, "returnedQueryPageRows", "returned_query_page_rows");
   const returnedRowCount = Array.isArray(returnedRows) ? returnedRows.length : null;
   const searchFindings = stringList(
     pick(searchRaw ?? {}, "findings", "observations", "notes") ?? [],
     "Search Console findings",
   );
-  const searchLimitation = optionalString(searchRaw?.limitations);
-  const searchSource =
-    optionalString(searchRaw?.source) ||
-    (optionalString(searchRaw?.property)
-      ? `Google Search Console ${optionalString(searchRaw?.property)}`
-      : "");
   const augmentedSearchFindings = [...searchFindings];
   if (topicPhrases.length) {
     augmentedSearchFindings.unshift(`Tested topic phrases: ${topicPhrases.join(", ")}.`);
   }
   if (returnedRowCount !== null) {
-    augmentedSearchFindings.unshift(
-      `Returned query/page rows: ${returnedRowCount}.`,
-    );
+    augmentedSearchFindings.unshift(`Returned query/page rows: ${returnedRowCount}.`);
   }
+  const searchLimitation = optionalString(searchRaw?.limitations);
   if (searchLimitation) augmentedSearchFindings.push(searchLimitation);
-
   const searchConsoleEvidence: SearchConsoleEvidence = {
     status: searchStatus,
-    source: searchSource,
-    dateRange: optionalString(
-      pick(searchRaw ?? {}, "dateRange", "date_range"),
-    ),
+    source: optionalString(searchRaw?.source) ||
+      (optionalString(searchRaw?.property)
+        ? `Google Search Console ${optionalString(searchRaw?.property)}`
+        : ""),
+    dateRange: optionalString(pick(searchRaw ?? {}, "dateRange", "date_range")),
     observedQueries: stringList(
       pick(searchRaw ?? {}, "observedQueries", "observed_queries", "queries") ?? [],
       "Observed queries",
@@ -340,14 +349,11 @@ export function validateOpportunityBrief(
 
   const trendsRaw = obj(pick(record, "googleTrendsEvidence", "google_trends_evidence"));
   const trendsStatusRaw = optionalString(trendsRaw?.status).toLowerCase();
-  const trendsStatus: GoogleTrendsEvidence["status"] =
-    trendsStatusRaw === "used"
-      ? "used"
-      : ["not-material", "not_used", "not-used", "not material"].includes(
-            trendsStatusRaw,
-          )
-        ? "not-material"
-        : "not-available";
+  const trendsStatus: GoogleTrendsEvidence["status"] = trendsStatusRaw === "used"
+    ? "used"
+    : ["not-material", "not_used", "not-used", "not material"].includes(trendsStatusRaw)
+      ? "not-material"
+      : "not-available";
   const googleTrendsEvidence: GoogleTrendsEvidence = {
     status: trendsStatus,
     dateRange: optionalString(pick(trendsRaw ?? {}, "dateRange", "date_range")),
@@ -359,50 +365,30 @@ export function validateOpportunityBrief(
     ),
   };
 
-  const resourcesValue =
-    pick(record, "approvedExternalResources", "approved_external_resources") ?? [];
+  const proposedValue = pick(
+    record,
+    "proposedExternalResources", "proposed_external_resources",
+  );
+  const legacyApprovedValue = pick(
+    record,
+    "approvedExternalResources", "approved_external_resources",
+  );
+  const resourcesValue = proposedValue ?? legacyApprovedValue ?? [];
   if (!Array.isArray(resourcesValue)) {
-    throw new Error("Approved external resources must be an array.");
+    throw new Error("Proposed external resources must be an array.");
   }
-  const resources = resourcesValue.map((value, index) => {
-    const resource = obj(value);
-    if (!resource) throw new Error(`External resource ${index + 1} is invalid.`);
-    const status = optionalString(resource.status).toLowerCase() || "approved";
-    if (status !== "approved") {
-      throw new Error(`External resource ${index + 1} must have approved status.`);
-    }
-    return {
-      organization: requiredString(
-        resource.organization,
-        `External resource ${index + 1} organization`,
-      ),
-      resource: requiredString(
-        resource.resource,
-        `External resource ${index + 1} resource`,
-      ),
-      url: requiredString(resource.url, `External resource ${index + 1} URL`),
-      purpose: requiredString(
-        resource.purpose,
-        `External resource ${index + 1} purpose`,
-      ),
-      verifiedDate: requiredString(
-        pick(resource, "verifiedDate", "verified_date"),
-        `External resource ${index + 1} verified date`,
-      ),
-      status: "approved" as const,
-    };
-  });
+  if (legacyApprovedValue !== undefined && proposedValue === undefined && resourcesValue.length) {
+    throw new Error(
+      "This brief uses the retired approvedExternalResources format. Regenerate or revise it with proposedExternalResources so every exact URL includes verification details and can receive human review.",
+    );
+  }
+  const proposedExternalResources = resourcesValue.map(parseVerifiedResource);
 
   return {
     version: 1,
     slug,
-    researchDate: requiredString(
-      pick(record, "researchDate", "research_date"),
-      "Research date",
-    ),
-    recommendedAction: normalizeAction(
-      pick(record, "recommendedAction", "recommended_action"),
-    ),
+    researchDate: requiredString(pick(record, "researchDate", "research_date"), "Research date"),
+    recommendedAction: normalizeAction(pick(record, "recommendedAction", "recommended_action")),
     priority: normalizePriority(record.priority),
     primarySearchIntent: requiredString(
       pick(record, "primarySearchIntent", "primary_search_intent"),
@@ -416,10 +402,7 @@ export function validateOpportunityBrief(
     searchConsoleEvidence,
     googleTrendsEvidence,
     searchLandscape: normalizeLandscape(record),
-    contentGaps: stringList(
-      pick(record, "contentGaps", "content_gaps") ?? [],
-      "Content gaps",
-    ),
+    contentGaps: stringList(pick(record, "contentGaps", "content_gaps") ?? [], "Content gaps"),
     recommendedAngle: requiredString(
       pick(record, "recommendedAngle", "recommended_angle"),
       "Recommended angle",
@@ -436,7 +419,7 @@ export function validateOpportunityBrief(
       pick(record, "internalLinkOpportunities", "internal_link_opportunities") ?? [],
       "Internal-link opportunities",
     ),
-    approvedExternalResources: resources,
+    proposedExternalResources,
     measurementPlan: stringList(
       pick(record, "measurementPlan", "measurement_plan") ?? [],
       "Measurement plan",
@@ -457,7 +440,10 @@ export function actionAllowsPackage(action: OpportunityBriefRecommendedAction) {
   ].includes(action);
 }
 
-export function formatOpportunityBrief(brief: OpportunityBrief) {
+export function formatOpportunityBrief(
+  brief: OpportunityBrief,
+  approvedExternalResources: OpportunityBriefApprovedExternalResource[] = [],
+) {
   const NL = String.fromCharCode(10);
   return [
     "APPROVED SEARCH AND CONTENT OPPORTUNITY BRIEF",
@@ -487,15 +473,15 @@ export function formatOpportunityBrief(brief: OpportunityBrief) {
     `Date range: ${brief.searchConsoleEvidence.dateRange || "Not available"}`,
     "Observed queries:",
     ...(brief.searchConsoleEvidence.observedQueries.length
-      ? brief.searchConsoleEvidence.observedQueries.map((x) => `- ${x}`)
+      ? brief.searchConsoleEvidence.observedQueries.map((item) => `- ${item}`)
       : ["- None preserved"]),
     "Relevant pages:",
     ...(brief.searchConsoleEvidence.relevantPages.length
-      ? brief.searchConsoleEvidence.relevantPages.map((x) => `- ${x}`)
+      ? brief.searchConsoleEvidence.relevantPages.map((item) => `- ${item}`)
       : ["- None preserved"]),
     "Findings:",
     ...(brief.searchConsoleEvidence.findings.length
-      ? brief.searchConsoleEvidence.findings.map((x) => `- ${x}`)
+      ? brief.searchConsoleEvidence.findings.map((item) => `- ${item}`)
       : ["- None preserved"]),
     "",
     "GOOGLE TRENDS EVIDENCE",
@@ -504,42 +490,49 @@ export function formatOpportunityBrief(brief: OpportunityBrief) {
     `Geography: ${brief.googleTrendsEvidence.geography || "Not available"}`,
     "Terms:",
     ...(brief.googleTrendsEvidence.terms.length
-      ? brief.googleTrendsEvidence.terms.map((x) => `- ${x}`)
+      ? brief.googleTrendsEvidence.terms.map((item) => `- ${item}`)
       : ["- None preserved"]),
     "Findings:",
     ...(brief.googleTrendsEvidence.findings.length
-      ? brief.googleTrendsEvidence.findings.map((x) => `- ${x}`)
+      ? brief.googleTrendsEvidence.findings.map((item) => `- ${item}`)
       : ["- None preserved"]),
     "",
     "CURRENT SEARCH LANDSCAPE",
-    ...brief.searchLandscape.map((x) => `- ${x}`),
+    ...brief.searchLandscape.map((item) => `- ${item}`),
     "",
     "RECOMMENDED ANGLE",
     brief.recommendedAngle,
     "",
     "CONTENT GAPS",
-    ...brief.contentGaps.map((x) => `- ${x}`),
+    ...brief.contentGaps.map((item) => `- ${item}`),
     "",
     "IMPORTANT SUB-INTENTS",
-    ...brief.importantSubIntents.map((x) => `- ${x}`),
+    ...brief.importantSubIntents.map((item) => `- ${item}`),
     "",
     "SERVICE-MISMATCH CAUTIONS",
-    ...brief.serviceMismatchCautions.map((x) => `- ${x}`),
+    ...brief.serviceMismatchCautions.map((item) => `- ${item}`),
     "",
     "INTERNAL-LINK OPPORTUNITIES",
-    ...brief.internalLinkOpportunities.map((x) => `- ${x}`),
+    ...brief.internalLinkOpportunities.map((item) => `- ${item}`),
+    "",
+    "PROPOSED EXTERNAL RESOURCES (RESEARCH RECORD ONLY; NOT AN ALLOWLIST)",
+    ...(brief.proposedExternalResources.length
+      ? brief.proposedExternalResources.map(
+          (item) => `- ${item.organization}: ${item.resource} | ${item.url} | Purpose: ${item.purpose} | Cautions: ${item.applicabilityCautions} | Verified ${item.verifiedDate}: ${item.verificationNotes}`,
+        )
+      : ["- None proposed."]),
     "",
     "APPROVED EXTERNAL RESOURCES",
-    ...(brief.approvedExternalResources.length
-      ? brief.approvedExternalResources.map(
-          (x) => `- ${x.organization}: ${x.resource} | ${x.url} | ${x.purpose}`,
+    ...(approvedExternalResources.length
+      ? approvedExternalResources.map(
+          (item) => `- ${item.organization}: ${item.resource} | ${item.url} | ${item.purpose}`,
         )
       : ["- None. No external URLs are approved for this article."]),
     "",
     "MEASUREMENT PLAN",
-    ...brief.measurementPlan.map((x) => `- ${x}`),
+    ...brief.measurementPlan.map((item) => `- ${item}`),
     "",
     "GENERATION GUARDRAILS",
-    ...brief.generationGuardrails.map((x) => `- ${x}`),
+    ...brief.generationGuardrails.map((item) => `- ${item}`),
   ].join(NL);
 }

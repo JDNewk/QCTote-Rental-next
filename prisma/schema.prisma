@@ -16,6 +16,18 @@ enum FacebookPostStatus {
   REMOVED
 }
 
+enum ExternalSourceStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ExternalResourceDecisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model Article {
   externalId             String             @id @map("external_id")
   title                  String?
@@ -88,4 +100,46 @@ model SearchEvidenceSnapshot {
 
   @@index([planSlug, createdAt])
   @@map("search_evidence_snapshots")
+}
+
+model ExternalSource {
+  id              String               @id @default(cuid())
+  organization    String
+  organizationKey String               @map("organization_key")
+  domain          String
+  status          ExternalSourceStatus @default(PENDING)
+  decisionNotes   String?              @map("decision_notes")
+  decidedAt       DateTime?            @map("decided_at")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+  resources       ExternalResourceDecision[]
+
+  @@unique([organizationKey, domain])
+  @@index([domain, status])
+  @@map("external_sources")
+}
+
+model ExternalResourceDecision {
+  id                    String                         @id @default(cuid())
+  planSlug              String                         @map("plan_slug")
+  sourceId              String?                        @map("source_id")
+  source                ExternalSource?                @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  organization          String
+  domain                String
+  resource              String
+  url                   String
+  purpose               String
+  applicabilityCautions String                         @map("applicability_cautions")
+  verifiedDate          String                         @map("verified_date")
+  verificationNotes     String                         @map("verification_notes")
+  status                ExternalResourceDecisionStatus @default(PENDING)
+  decisionNotes         String?                        @map("decision_notes")
+  decidedAt             DateTime?                      @map("decided_at")
+  createdAt             DateTime                       @default(now()) @map("created_at")
+  updatedAt             DateTime                       @updatedAt @map("updated_at")
+
+  @@unique([planSlug, url, purpose])
+  @@index([planSlug, status])
+  @@index([domain, status])
+  @@map("external_resource_decisions")
 }
